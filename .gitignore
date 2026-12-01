@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+venv/
+.venv/
+.env
+*.pt
+backend/models/
+flutter/foodtect/build/
+flutter/foodtect/.dart_tool/
+flutter/foodtect/ios/Pods/
+flutter/foodtect/.flutter-plugins*
+flutter/gizi_makanan/
+.DS_Store
+.dart_tool/

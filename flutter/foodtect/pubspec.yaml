@@ -1,0 +1,34 @@
+name: gizi_makanan
+description: FoodTect - Pengenalan bahan makanan siap saji (RT-DETR + TKPI 2020).
+publish_to: 'none'
+version: 1.1.0+2
+
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  http: ^1.2.2
+  image_picker: ^1.1.2
+  image: ^4.2.0
+  shared_preferences: ^2.3.2
+  cupertino_icons: ^1.0.8
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+  flutter_launcher_icons: ^0.14.1
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/ikon/
+
+# Ikon aplikasi: jalankan `dart run flutter_launcher_icons` satu kali
+flutter_launcher_icons:
+  ios: true
+  android: true
+  image_path: "assets/ikon/ikon_foodtect.png"
+  remove_alpha_ios: true

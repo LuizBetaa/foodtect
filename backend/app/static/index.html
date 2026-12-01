@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deteksi Gizi Makanan</title>
+<style>
+  body { font-family: -apple-system, Roboto, Arial, sans-serif; margin: 0; padding: 16px; background: #f5f5f5; color: #222; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p.sub { margin: 0 0 16px; color: #666; font-size: 14px; }
+  .btn { display: block; width: 100%; padding: 14px; margin-bottom: 10px; font-size: 16px; border: 0; border-radius: 10px; background: #2e7d32; color: #fff; text-align: center; }
+  .btn.alt { background: #fff; color: #2e7d32; border: 1px solid #2e7d32; }
+  .btn:disabled { opacity: .5; }
+  input[type=file] { display: none; }
+  canvas { width: 100%; border-radius: 10px; margin-top: 8px; background: #ddd; }
+  .info { font-size: 13px; color: #555; margin: 6px 0 12px; }
+  table { width: 100%; border-collapse: collapse; background: #fff; font-size: 14px; }
+  th, td { border: 1px solid #ccc; padding: 6px; text-align: center; }
+  th { background: #e8f5e9; }
+  td.nama { text-align: left; }
+  .err { color: #c62828; }
+  .catatan { font-size: 12px; color: #777; font-style: italic; margin-top: 8px; }
+</style>
+</head>
+<body>
+<h1>Deteksi Bahan Makanan &amp; Gizi</h1>
+<p class="sub">Model RT-DETR · data gizi TKPI 2020</p>
+
+<label class="btn" for="kamera">📷 Ambil Foto</label>
+<input id="kamera" type="file" accept="image/*" capture="environment">
+<label class="btn alt" for="galeri">🖼️ Pilih dari Galeri</label>
+<input id="galeri" type="file" accept="image/*">
+
+<div id="status" class="info"></div>
+<canvas id="kanvas" style="display:none"></canvas>
+<div id="hasil"></div>
+
+<script>
+const WARNA = {tomat:'#e53935', wortel:'#fb8c00', timun:'#7cb342', kentang:'#a1887f', daging_ayam:'#00acc1',
+               telur:'#fdd835', tahu:'#8e24aa', tempe:'#d81b60', mete:'#5d4037', almond:'#3949ab'};
+const status = document.getElementById('status');
+const kanvas = document.getElementById('kanvas');
+const hasilDiv = document.getElementById('hasil');
+
+document.getElementById('kamera').onchange = e => proses(e.target.files[0]);
+document.getElementById('galeri').onchange = e => proses(e.target.files[0]);
+
+async function proses(file) {
+  if (!file) return;
+  hasilDiv.innerHTML = '';
+  status.className = 'info';
+  status.textContent = 'Menyiapkan foto...';
+  try {
+    // perkecil foto (maks 1280 px) supaya upload cepat; orientasi sudah dibetulkan browser
+    const img = await muatGambar(file);
+    const s = Math.min(1, 1280 / Math.max(img.width, img.height));
+    const w = Math.round(img.width * s), h = Math.round(img.height * s);
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    c.getContext('2d').drawImage(img, 0, 0, w, h);
+    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.9));
+
+    status.textContent = 'Menganalisis... (beberapa detik)';
+    const fd = new FormData();
+    fd.append('file', blob, 'foto.jpg');
+    const res = await fetch('/api/v1/detect-nutrition', {method: 'POST', body: fd});
+    if (!res.ok) throw new Error('Server menjawab ' + res.status);
+    const data = await res.json();
+    gambar(c, data);
+    tabel(data);
+    status.textContent = data.jumlah_objek + ' objek terdeteksi · ' + (data.waktu_proses_ms / 1000).toFixed(2) + ' detik';
+  } catch (err) {
+    status.className = 'info err';
+    status.textContent = 'Gagal: ' + err.message;
+  }
+}
+
+function muatGambar(file) {
+  return new Promise((ok, gagal) => {
+    const img = new Image();
+    img.onload = () => ok(img);
+    img.onerror = () => gagal(new Error('foto tidak bisa dibaca'));
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+function gambar(src, data) {
+  kanvas.width = src.width; kanvas.height = src.height;
+  kanvas.style.display = 'block';
+  const g = kanvas.getContext('2d');
+  g.drawImage(src, 0, 0);
+  const sx = src.width / data.ukuran_gambar.lebar, sy = src.height / data.ukuran_gambar.tinggi;
+  const tebal = Math.max(2, src.width / 250), font = Math.max(14, src.width / 45);
+  g.font = 'bold ' + font + 'px Arial';
+  for (const d of data.deteksi) {
+    const [x1, y1, x2, y2] = d.bbox;
+    const col = WARNA[d.kelas] || '#00e676';
+    g.strokeStyle = col; g.lineWidth = tebal;
+    g.strokeRect(x1 * sx, y1 * sy, (x2 - x1) * sx, (y2 - y1) * sy);
+    const label = d.nama + ' ' + Math.round(d.confidence * 100) + '%';
+    const tw = g.measureText(label).width + 8;
+    let ty = y1 * sy - font - 4; if (ty < 0) ty = y1 * sy;
+    g.fillStyle = col; g.fillRect(x1 * sx, ty, tw, font + 4);
+    g.fillStyle = '#fff'; g.fillText(label, x1 * sx + 4, ty + font);
+  }
+}
+
+function tabel(data) {
+  if (!data.gizi_per_bahan.length) {
+    hasilDiv.innerHTML = '<p>Tidak ada bahan makanan yang terdeteksi (keyakinan ≥ 50%).</p>';
+    return;
+  }
+  let h = '<h3>Kandungan Gizi per 100 g</h3><table><tr><th>Bahan</th><th>Jumlah</th><th>Kalori (kkal)</th><th>Karbohidrat (g)</th><th>Protein (g)</th></tr>';
+  for (const b of data.gizi_per_bahan) {
+    h += '<tr><td class="nama"><span style="color:' + (WARNA[b.kelas] || '#000') + '">■</span> ' + b.nama + '</td><td>' + b.jumlah_terdeteksi +
+         '</td><td>' + b.kalori_kkal.toFixed(1) + '</td><td>' + b.karbohidrat_g.toFixed(1) + '</td><td>' + b.protein_g.toFixed(1) + '</td></tr>';
+  }
+  h += '</table><p class="catatan">Nilai gizi adalah kandungan per 100 g bahan menurut TKPI 2020.</p>';
+  hasilDiv.innerHTML = h;
+}
+</script>
+</body>
+</html>
