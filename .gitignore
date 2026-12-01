@@ -12,3 +12,8 @@ flutter/foodtect/.flutter-plugins*
 flutter/gizi_makanan/
 .DS_Store
 .dart_tool/
+flutter/lib.zip
+flutter/lib_lama/
+flutter/pubspec.yaml.zip
+flutter/pubspec_lama.yaml
+flutter/pubspec.lock
